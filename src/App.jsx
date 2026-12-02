@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 
@@ -12,16 +12,19 @@ import CampaignModal from './components/CampaignModal.jsx';
 import Chatbot from './components/Chatbot.jsx';
 
 // ── Pages ──
+// Home loads immediately (first paint). Every other page is code-split,
+// so the first visit downloads less JavaScript.
 import HomePage from './pages/HomePage.jsx';
-import AboutPage from './pages/AboutPage.jsx';
-import ServicesPage from './pages/ServicesPage.jsx';
-import ServiceDetailPage from './pages/ServiceDetailPage.jsx';
-import ProjectsPage from './pages/ProjectsPage.jsx';
-import ClientsPage from './pages/ClientsPage.jsx';
-import BlogPage, { BlogPostPage } from './pages/BlogPage.jsx';
-import ContactPage from './pages/ContactPage.jsx';
-import ROICalculatorPage from './pages/ROICalculatorPage.jsx';
-import MarketingRoastPage from './pages/MarketingRoastPage.jsx';
+const AboutPage          = lazy(() => import('./pages/AboutPage.jsx'));
+const ServicesPage       = lazy(() => import('./pages/ServicesPage.jsx'));
+const ServiceDetailPage  = lazy(() => import('./pages/ServiceDetailPage.jsx'));
+const ProjectsPage       = lazy(() => import('./pages/ProjectsPage.jsx'));
+const ClientsPage        = lazy(() => import('./pages/ClientsPage.jsx'));
+const BlogPage           = lazy(() => import('./pages/BlogPage.jsx'));
+const BlogPostPage       = lazy(() => import('./pages/BlogPage.jsx').then(m => ({ default: m.BlogPostPage })));
+const ContactPage        = lazy(() => import('./pages/ContactPage.jsx'));
+const ROICalculatorPage  = lazy(() => import('./pages/ROICalculatorPage.jsx'));
+const MarketingRoastPage = lazy(() => import('./pages/MarketingRoastPage.jsx'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -66,20 +69,23 @@ function AppInner() {
       <ScrollToTop />
       <Header openContact={openContact} />
       <main>
-        <Routes>
-          <Route path="/"                    element={<HomePage {...pageProps} />} />
-          <Route path="/about-us"            element={<AboutPage {...pageProps} />} />
-          <Route path="/services"            element={<ServicesPage {...pageProps} />} />
-          <Route path="/services/:serviceId" element={<ServiceDetailPage {...pageProps} />} />
-          <Route path="/work"                element={<ProjectsPage {...pageProps} />} />
-          <Route path="/clients"             element={<ClientsPage />} />
-          <Route path="/blog"                element={<BlogPage />} />
-          <Route path="/blog/:postId"        element={<BlogPostPage />} />
-          <Route path="/contact-us"          element={<ContactPage />} />
-          <Route path="/roi-calculator"      element={<ROICalculatorPage />} />
-          <Route path="/marketing-roast"     element={<MarketingRoastPage />} />
-          <Route path="*"                    element={<HomePage {...pageProps} />} />
-        </Routes>
+        {/* fallback={null}: page area stays blank for a split second while the chunk loads */}
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/"                    element={<HomePage {...pageProps} />} />
+            <Route path="/about-us"            element={<AboutPage {...pageProps} />} />
+            <Route path="/services"            element={<ServicesPage {...pageProps} />} />
+            <Route path="/services/:serviceId" element={<ServiceDetailPage {...pageProps} />} />
+            <Route path="/work"                element={<ProjectsPage {...pageProps} />} />
+            <Route path="/clients"             element={<ClientsPage />} />
+            <Route path="/blog"                element={<BlogPage />} />
+            <Route path="/blog/:postId"        element={<BlogPostPage />} />
+            <Route path="/contact-us"          element={<ContactPage />} />
+            <Route path="/roi-calculator"      element={<ROICalculatorPage />} />
+            <Route path="/marketing-roast"     element={<MarketingRoastPage />} />
+            <Route path="*"                    element={<HomePage {...pageProps} />} />
+          </Routes>
+        </Suspense>
       </main>
       <Footer openSvc={openSvc} />
       <Chatbot />

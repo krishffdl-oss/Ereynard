@@ -1,13 +1,25 @@
 import { useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import PageHero from '../components/PageHero.jsx';
 import { BLOG_POSTS } from '../data/index.js';
 import { useReveal, useRipple } from '../hooks/useReveal.js';
 
+const SITE = 'https://www.ereynard.com';
+
+// "Dec 1, 2026" / "March 10, 2025" -> "2026-12-01" (ISO, timezone-safe).
+// Google and social platforms expect ISO dates in schema and article:published_time.
+const toISO = (d) => {
+  const t = new Date(d);
+  if (isNaN(t)) return undefined;
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+};
+
+// Cards are real <a> links (crawlable by Google) but look/behave like before.
+const cardLinkStyle = { textDecoration: 'none', color: 'inherit', display: 'block' };
+
 // ── Blog List ──
 function BlogList() {
-  const navigate = useNavigate();
   useReveal();
 
   return (
@@ -20,23 +32,19 @@ function BlogList() {
         </div>
         <div className="blog-grid">
           {BLOG_POSTS.map((p, i) => (
-            <div
+            <Link
               key={p.id}
+              to={`/blog/${p.id}`}
+              style={cardLinkStyle}
               className={`blog-card reveal ${i === 0 ? 'featured' : ''}`}
-              onClick={() => navigate(`/blog/${p.id}`)}
             >
               <div className="blog-img">
-                {/*
-                  FIX 1 — explicit width/height eliminates layout shift (CLS) and
-                  removes the SEO-extension "HTML -x-" warning.
-                  FIX 2 — first card uses eager + fetchpriority="high" (LCP image);
-                  all others stay lazy.
-                */}
+                {/* First card = LCP image: eager + high priority. Others lazy. */}
                 <img
                   src={p.img}
                   alt={p.title}
                   width={900}
-                  height={i === 0 ? 596 : 600}
+                  height={600}
                   loading={i === 0 ? 'eager' : 'lazy'}
                   fetchPriority={i === 0 ? 'high' : 'auto'}
                   decoding={i === 0 ? 'sync' : 'async'}
@@ -52,7 +60,7 @@ function BlogList() {
                 <p className="blog-excerpt">{p.excerpt}</p>
                 <span className="blog-read">Read Article →</span>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </section>
@@ -76,7 +84,6 @@ export function BlogPostPage() {
   if (!post) return (
     <>
       <Helmet>
-        {/* FIX 3 — title first, highest priority tag */}
         <title>Post Not Found — Ereynard Blog</title>
         <meta name="robots" content="noindex" />
       </Helmet>
@@ -125,22 +132,25 @@ export function BlogPostPage() {
     return null;
   });
 
-  const canonicalUrl = `https://www.ereynard.com/blog/${post.id}`;
+  const canonicalUrl = `${SITE}/blog/${post.id}`;
+  const isoDate = toISO(post.date);
+
+  // Related posts: same category first, then the rest (internal linking = SEO + longer sessions)
+  const related = BLOG_POSTS
+    .filter(p => p.id !== post.id)
+    .sort((a, b) => (b.cat === post.cat) - (a.cat === post.cat))
+    .slice(0, 3);
 
   return (
     <>
       <Helmet>
-        {/*
-          FIX 3 — Helmet tag order matters for the SEO extension score.
-          Order: title → canonical → meta description → OG/Twitter → schema.
-          "keywords" meta removed — it is obsolete and flagged by the extension.
-        */}
+        {/* Order: title → canonical → description → OG/Twitter → schema */}
         <title>{post.title} | Ereynard — India's Sharpest Marketing Blog</title>
         <link rel="canonical" href={canonicalUrl} />
 
         <meta name="description" content={`${post.excerpt} Read expert digital marketing insights by Ereynard — India's leading performance marketing agency based in Udaipur.`} />
         <meta name="author" content="Ereynard" />
-        <meta name="robots" content="index, follow" />
+        <meta name="robots" content="index, follow, max-image-preview:large" />
 
         {/* Open Graph */}
         <meta property="og:type" content="article" />
@@ -149,7 +159,7 @@ export function BlogPostPage() {
         <meta property="og:image" content={post.img} />
         <meta property="og:url" content={canonicalUrl} />
         <meta property="og:site_name" content="Ereynard" />
-        <meta property="article:published_time" content={post.date} />
+        {isoDate && <meta property="article:published_time" content={isoDate} />}
         <meta property="article:section" content={post.cat} />
         <meta property="article:tag" content={post.cat} />
 
@@ -166,31 +176,34 @@ export function BlogPostPage() {
           "headline": post.title,
           "description": post.excerpt,
           "image": post.img,
-          "datePublished": post.date,
-          "author": {
-            "@type": "Organization",
-            "name": "Ereynard",
-            "url": "https://www.ereynard.com"
-          },
+          "datePublished": isoDate,
+          "dateModified": isoDate,
+          "inLanguage": "en-IN",
+          "author": { "@type": "Organization", "name": "Ereynard", "url": SITE },
           "publisher": {
             "@type": "Organization",
             "name": "Ereynard",
-            "logo": {
-              "@type": "ImageObject",
-              "url": "https://www.ereynard.com/logo.jpg"
-            }
+            "logo": { "@type": "ImageObject", "url": `${SITE}/logo.jpg` }
           },
           "url": canonicalUrl,
           "articleSection": post.cat,
-          "mainEntityOfPage": {
-            "@type": "WebPage",
-            "@id": canonicalUrl
-          }
+          "mainEntityOfPage": { "@type": "WebPage", "@id": canonicalUrl }
+        })}</script>
+
+        {/* Breadcrumb Schema */}
+        <script type="application/ld+json">{JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Home", "item": SITE },
+            { "@type": "ListItem", "position": 2, "name": "Blog", "item": `${SITE}/blog` },
+            { "@type": "ListItem", "position": 3, "name": post.title, "item": canonicalUrl }
+          ]
         })}</script>
       </Helmet>
 
       <div style={{ background: 'var(--B3)' }}>
-        {/* Hero Image — LCP candidate: eager + high fetchpriority + explicit dimensions */}
+        {/* Hero Image — LCP candidate */}
         <div style={{ height: '50vh', overflow: 'hidden', position: 'relative', paddingTop: '80px' }}>
           <img
             src={post.img}
@@ -206,7 +219,7 @@ export function BlogPostPage() {
         </div>
 
         {/* Article Body */}
-        <div style={{ maxWidth: '740px', margin: '0 auto', padding: '48px 32px 80px' }}>
+        <article style={{ maxWidth: '740px', margin: '0 auto', padding: '48px 32px 80px' }}>
           <span style={{
             fontSize: '9px', fontWeight: 700, letterSpacing: '.26em', textTransform: 'uppercase',
             color: 'var(--Y)', background: 'rgba(240,200,69,.1)', border: '1px solid rgba(240,200,69,.28)',
@@ -257,19 +270,52 @@ export function BlogPostPage() {
             <p style={{ fontSize: '13px', color: 'rgba(240,200,69,.5)', lineHeight: '1.7', marginBottom: '16px' }}>
               Ereynard helps Indian brands dominate search, social, and paid ads. Let's build your growth strategy.
             </p>
+            {/* navigate() instead of window.location.href → no full page reload */}
             <button
               className="btn-p"
-              onClick={() => window.location.href = '/contact-us'}
+              onClick={() => navigate('/contact-us')}
               style={{ fontSize: '11px', padding: '13px 28px' }}
             >
               <span>Get a Free Strategy Call</span><span>→</span>
             </button>
           </div>
 
+          {/* Related Articles */}
+          <div style={{ marginTop: '56px' }}>
+            <p style={{
+              fontFamily: 'var(--FM)', fontWeight: 800, fontSize: '20px',
+              color: 'var(--Y)', marginBottom: '16px',
+            }}>
+              Keep Reading
+            </p>
+            <div style={{ display: 'grid', gap: '12px' }}>
+              {related.map(r => (
+                <Link
+                  key={r.id}
+                  to={`/blog/${r.id}`}
+                  style={{
+                    ...cardLinkStyle,
+                    padding: '16px 18px',
+                    background: 'rgba(240,200,69,.04)',
+                    border: '1px solid rgba(240,200,69,.12)',
+                    borderLeft: '3px solid var(--Y)',
+                  }}
+                >
+                  <span style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '.22em', textTransform: 'uppercase', color: 'rgba(240,200,69,.5)' }}>
+                    {r.cat} · {r.read}
+                  </span>
+                  <span style={{ display: 'block', marginTop: '6px', fontFamily: 'var(--FM)', fontWeight: 700, fontSize: '15px', lineHeight: '1.4', color: 'var(--Y)' }}>
+                    {r.title}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+
           <div style={{ marginTop: '32px', paddingTop: '28px', borderTop: '1px solid rgba(240,200,69,.07)' }}>
             <button className="btn-g" onClick={() => navigate('/blog')}>← Back to All Articles</button>
           </div>
-        </div>
+        </article>
       </div>
     </>
   );
@@ -281,47 +327,48 @@ export default function BlogPage() {
   return (
     <>
       <Helmet>
-        {/*
-          FIX 3 — title first, then canonical, then description.
-          FIX 4 — removed obsolete <meta name="keywords"> tag.
-        */}
         <title>Digital Marketing Blog India — SEO, Ads & Social Media Tips | Ereynard</title>
-        <link rel="canonical" href="https://www.ereynard.com/blog" />
+        <link rel="canonical" href={`${SITE}/blog`} />
 
-        <meta name="description" content="Ereynard ka official blog — India ke sharpest digital marketing agency ke sharp insights, real data aur no-fluff strategies on SEO, Google Ads, Meta Ads, social media, branding aur email marketing. Based in Udaipur, serving brands across India." />
+        <meta name="description" content="The official Ereynard blog: sharp insights, real data and no-fluff strategies on SEO, GEO and AI search, Google Ads, Meta Ads, WhatsApp marketing and social media. By a performance marketing agency in Udaipur, serving brands across India." />
         <meta name="author" content="Ereynard" />
-        <meta name="robots" content="index, follow" />
+        <meta name="robots" content="index, follow, max-image-preview:large" />
 
         {/* Open Graph */}
         <meta property="og:title" content="Digital Marketing Blog India — SEO, Ads & Social Media | Ereynard" />
-        <meta property="og:description" content="Sharp insights on SEO, Google Ads, Meta Ads, social media, branding and email marketing from India's sharpest digital agency — Ereynard, Udaipur." />
-        <meta property="og:url" content="https://www.ereynard.com/blog" />
+        <meta property="og:description" content="Sharp insights on SEO, AI search, Google Ads, Meta Ads, WhatsApp marketing and social media from India's sharpest digital agency — Ereynard, Udaipur." />
+        <meta property="og:url" content={`${SITE}/blog`} />
         <meta property="og:type" content="website" />
-        <meta property="og:image" content="https://www.ereynard.com/og-image.jpg" />
+        <meta property="og:image" content={`${SITE}/og-image.jpg`} />
         <meta property="og:site_name" content="Ereynard" />
 
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Digital Marketing Blog India — Ereynard" />
-        <meta name="twitter:description" content="Sharp insights on SEO, Ads, Social Media & Branding from India's sharpest digital agency — Ereynard." />
-        <meta name="twitter:image" content="https://www.ereynard.com/og-image.jpg" />
+        <meta name="twitter:description" content="Sharp insights on SEO, AI search, Ads, Social Media & Branding from India's sharpest digital agency — Ereynard." />
+        <meta name="twitter:image" content={`${SITE}/og-image.jpg`} />
 
-        {/* Blog Schema */}
+        {/* Blog Schema (lists every post) */}
         <script type="application/ld+json">{JSON.stringify({
           "@context": "https://schema.org",
           "@type": "Blog",
           "name": "Ereynard Blog",
-          "description": "Sharp digital marketing insights on SEO, performance ads, social media, branding and email marketing from India's leading digital agency.",
-          "url": "https://www.ereynard.com/blog",
+          "description": "Sharp digital marketing insights on SEO, AI search, performance ads, social media, branding and WhatsApp marketing from India's leading digital agency.",
+          "url": `${SITE}/blog`,
+          "inLanguage": "en-IN",
           "publisher": {
             "@type": "Organization",
             "name": "Ereynard",
-            "url": "https://www.ereynard.com",
-            "logo": {
-              "@type": "ImageObject",
-              "url": "https://www.ereynard.com/logo.jpg"
-            }
-          }
+            "url": SITE,
+            "logo": { "@type": "ImageObject", "url": `${SITE}/logo.jpg` }
+          },
+          "blogPost": BLOG_POSTS.map(p => ({
+            "@type": "BlogPosting",
+            "headline": p.title,
+            "url": `${SITE}/blog/${p.id}`,
+            "image": p.img,
+            "datePublished": toISO(p.date),
+          }))
         })}</script>
       </Helmet>
       <PageHero
